@@ -7,16 +7,18 @@ export interface CreateCustomerParams {
 
 export interface CreateCheckoutSessionParams {
   tenantId: string;
-  customerId: string;
-  planId: string;
+  subscriptionId: string;
+  stripeCustomerId: string;
+  stripePriceId: string;
+  quantity?: number;
   successUrl: string;
   cancelUrl: string;
-  metadata?: Record<string, string>;
 }
 
 export interface ChargeRecurringParams {
   tenantId: string;
-  customerId: string;
+  stripeCustomerId: string;
+  paymentMethodId: string;
   amountMinor: number;
   currency: string;
   idempotencyKey: string;
@@ -26,7 +28,7 @@ export interface ChargeRecurringParams {
 export interface RefundParams {
   tenantId: string;
   chargeId: string;
-  amountMinor?: number; // partial refund if set
+  amountMinor?: number;
   reason?: string;
 }
 
@@ -64,5 +66,4 @@ export interface PaymentGateway {
   createCheckoutSession(params: CreateCheckoutSessionParams): Promise<GatewayCheckoutSession>;
   chargeRecurring(params: ChargeRecurringParams): Promise<GatewayCharge>;
   refund(params: RefundParams): Promise<GatewayRefund>;
-  verifyWebhookSignature(params: WebhookVerificationParams): boolean;
 }

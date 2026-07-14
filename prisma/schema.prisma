@@ -20,6 +20,7 @@ enum SubscriptionStatus {
   paused
   cancelled
   trialing
+  pending_checkout
 }
 
 enum InvoiceStatus {
@@ -55,15 +56,18 @@ model Tenant {
 }
 
 model Plan {
-  id               String       @id @default(cuid())
-  tenant_id        String
-  name             String
-  pricing_model    PricingModel
-  currency         String       @db.Char(3)
-  billing_interval String
-  version          Int          @default(1)
-  is_active        Boolean      @default(true)
-  created_at       DateTime     @default(now())
+  id                String       @id @default(cuid())
+  tenant_id         String
+  name              String
+  pricing_model     PricingModel
+  currency          String       @db.Char(3)
+  billing_interval  String
+  version           Int          @default(1)
+  is_active         Boolean      @default(true)
+  unit_amount_minor Int
+  stripe_product_id String?
+  stripe_price_id   String?
+  created_at        DateTime     @default(now())
 
   tenant        Tenant         @relation(fields: [tenant_id], references: [id])
   subscriptions Subscription[]
@@ -72,11 +76,14 @@ model Plan {
 }
 
 model Customer {
-  id           String   @id @default(cuid())
-  tenant_id    String
-  external_ids Json     @default("{}")
-  country      String   @db.Char(2)
-  created_at   DateTime @default(now())
+  id                 String   @id @default(cuid())
+  tenant_id          String
+  email              String
+  name               String?
+  external_ids       Json     @default("{}")
+  country            String   @db.Char(2)
+  stripe_customer_id String?  @unique
+  created_at         DateTime @default(now())
 
   tenant        Tenant         @relation(fields: [tenant_id], references: [id])
   subscriptions Subscription[]
@@ -85,21 +92,25 @@ model Customer {
 }
 
 model Subscription {
-  id                   String             @id @default(cuid())
-  tenant_id            String
-  customer_id          String
-  plan_id              String
-  plan_version         Int
-  status               SubscriptionStatus @default(active)
-  current_period_start DateTime
-  current_period_end   DateTime
-  created_at           DateTime           @default(now())
+  id                      String             @id @default(cuid())
+  tenant_id               String
+  customer_id             String
+  plan_id                 String
+  plan_version            Int
+  status                  SubscriptionStatus @default(pending_checkout)
+  stripe_subscription_id  String?            @unique
+  current_period_start    DateTime           @default(now())
+  current_period_end      DateTime           @default(now())
+  cancelled_at            DateTime?
+  cancel_at_period_end    Boolean            @default(false)
+  created_at              DateTime           @default(now())
 
   tenant   Tenant   @relation(fields: [tenant_id], references: [id])
   customer Customer @relation(fields: [customer_id], references: [id])
   plan     Plan     @relation(fields: [plan_id], references: [id])
   invoices Invoice[]
 
+  @@index([tenant_id, stripe_subscription_id])
   @@map("subscriptions")
 }
 
@@ -112,6 +123,8 @@ model Invoice {
   status            InvoiceStatus @default(draft)
   gst_metadata      Json          @default("{}")
   sequential_number Int
+  stripe_invoice_id String?
+  pdf_url           String?
   created_at        DateTime      @default(now())
 
   tenant       Tenant       @relation(fields: [tenant_id], references: [id])
@@ -137,12 +150,13 @@ model Job {
 }
 
 model OutboxEvent {
-  id           String    @id @default(cuid())
-  tenant_id    String
-  event_type   String
-  payload      Json      @default("{}")
-  delivered_at DateTime?
-  created_at   DateTime  @default(now())
+  id              String    @id @default(cuid())
+  tenant_id       String
+  event_type      String
+  payload         Json      @default("{}")
+  idempotency_key String    @unique
+  delivered_at    DateTime?
+  created_at      DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenant_id], references: [id])
 
