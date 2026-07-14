@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { revalidatePath } from "next/cache";
 
 export const revalidate = 0;
 
@@ -8,6 +9,7 @@ async function createTenant(form: FormData) {
   const name = form.get("name") as string;
   if (!name) return;
   await prisma.tenant.create({ data: { name } });
+  revalidatePath("/tenants");
 }
 
 export default async function TenantsPage() {
@@ -15,47 +17,54 @@ export default async function TenantsPage() {
 
   return (
     <div>
-      <h1 className="text-xl font-bold mb-6">Tenants</h1>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Tenants</h1>
+          <p className="page-subtitle">{tenants.length} workspace{tenants.length !== 1 ? "s" : ""}</p>
+        </div>
+      </div>
 
-      <form action={createTenant} className="mb-8 flex gap-2">
-        <input
-          name="name"
-          placeholder="Tenant name"
-          required
-          className="border border-gray-300 rounded px-3 py-2 text-sm flex-1 max-w-xs"
-        />
-        <button type="submit" className="bg-gray-900 text-white px-4 py-2 rounded text-sm">
-          Create
-        </button>
-      </form>
+      <div className="card" style={{ marginBottom: "20px", padding: "20px" }}>
+        <p style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "10px" }}>New workspace</p>
+        <form action={createTenant} style={{ display: "flex", gap: "8px" }}>
+          <input name="name" placeholder="Workspace name" required className="form-input" style={{ maxWidth: "300px" }} />
+          <button type="submit" className="btn btn-primary">Create</button>
+        </form>
+      </div>
 
-      <table className="w-full text-sm border-collapse">
-        <thead>
-          <tr className="border-b border-gray-200 text-left text-gray-500">
-            <th className="pb-2 font-medium">Name</th>
-            <th className="pb-2 font-medium">ID</th>
-            <th className="pb-2 font-medium">Created</th>
-            <th className="pb-2 font-medium">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tenants.map((t) => (
-            <tr key={t.id} className="border-b border-gray-100">
-              <td className="py-2 font-medium">{t.name}</td>
-              <td className="py-2 font-mono text-xs text-gray-400">{t.id}</td>
-              <td className="py-2 text-gray-500">{t.created_at.toISOString().slice(0, 10)}</td>
-              <td className="py-2">
-                <Link href={`/plans?tenantId=${t.id}`} className="text-blue-600 hover:underline text-xs mr-3">
-                  Plans
-                </Link>
-                <Link href={`/customers?tenantId=${t.id}`} className="text-blue-600 hover:underline text-xs">
-                  Customers
-                </Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="card">
+        <div style={{ overflowX: "auto" }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>ID</th>
+                <th>Created</th>
+                <th>Quick links</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tenants.length === 0 ? (
+                <tr><td colSpan={4}><div className="empty-state">No tenants yet — create one above.</div></td></tr>
+              ) : tenants.map((t) => (
+                <tr key={t.id}>
+                  <td style={{ fontWeight: 600 }}>{t.name}</td>
+                  <td><span className="text-mono">{t.id}</span></td>
+                  <td className="text-secondary">{t.created_at.toISOString().slice(0, 10)}</td>
+                  <td>
+                    <div style={{ display: "flex", gap: "16px" }}>
+                      <Link href={`/plans?tenantId=${t.id}`} className="table-link">Plans</Link>
+                      <Link href={`/customers?tenantId=${t.id}`} className="table-link">Customers</Link>
+                      <Link href={`/subscriptions?tenantId=${t.id}`} className="table-link">Subscriptions</Link>
+                      <Link href={`/tenant-config?tenantId=${t.id}`} className="table-link">Config</Link>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

@@ -134,6 +134,7 @@ export class StripeGateway implements PaymentGateway {
     quantity?: number;
     prorationDate?: number;
     cancelAtPeriodEnd?: boolean;
+    pauseCollection?: { behavior: "mark_uncollectible" | "keep_as_draft" | "void" } | null;
   }) {
     const sub = await this.stripe.subscriptions.retrieve(params.stripeSubscriptionId);
     return this.stripe.subscriptions.update(params.stripeSubscriptionId, {
@@ -143,6 +144,9 @@ export class StripeGateway implements PaymentGateway {
       proration_behavior: params.newStripePriceId ? "create_prorations" : undefined,
       proration_date: params.prorationDate,
       cancel_at_period_end: params.cancelAtPeriodEnd,
+      ...(params.pauseCollection !== undefined
+        ? { pause_collection: params.pauseCollection === null ? "" : params.pauseCollection }
+        : {}),
     });
   }
 

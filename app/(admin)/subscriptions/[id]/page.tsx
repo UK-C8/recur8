@@ -7,13 +7,16 @@ import Link from "next/link";
 type Sub = {
   id: string;
   status: string;
+  gateway: string;
   cancel_at_period_end: boolean;
   current_period_end: string;
   plan_version: number;
   stripe_subscription_id: string | null;
+  razorpay_subscription_id: string | null;
   customer: { email: string; name: string | null };
   plan: { id: string; name: string; unit_amount_minor: number; currency: string; billing_interval: string };
   invoices: { id: string; sequential_number: number; amount_minor: number; currency: string; status: string; created_at: string }[];
+  mandate: { id: string; status: string; next_charge_at: string | null } | null;
 };
 
 type Plan = { id: string; name: string; unit_amount_minor: number; currency: string; billing_interval: string };
@@ -74,7 +77,7 @@ function SubscriptionDetail() {
           ← Back
         </Link>
       </div>
-      <h1 className="text-xl font-bold mb-1">Subscription</h1>
+      <h1 className="text-xl font-bold mb-1 text-gray-900">Subscription</h1>
       <p className="text-sm text-gray-500 mb-6 font-mono">{sub.id}</p>
 
       {sp.get("checkout") === "success" && (
@@ -90,6 +93,10 @@ function SubscriptionDetail() {
         <div><p className="text-gray-500">Price</p><p className="font-medium">{sub.plan.currency} {(sub.plan.unit_amount_minor / 100).toFixed(2)}/{sub.plan.billing_interval}</p></div>
         <div><p className="text-gray-500">Period end</p><p className="font-medium">{new Date(sub.current_period_end).toISOString().slice(0, 10)}</p></div>
         <div><p className="text-gray-500">Cancel at EOT</p><p className="font-medium">{sub.cancel_at_period_end ? "Yes" : "No"}</p></div>
+        <div><p className="text-gray-500">Gateway</p><p className="font-medium capitalize">{sub.gateway}</p></div>
+        {sub.mandate && (
+          <div><p className="text-gray-500">Mandate</p><p className="font-medium capitalize">{sub.mandate.status}{sub.mandate.next_charge_at ? ` · next ${new Date(sub.mandate.next_charge_at).toLocaleDateString()}` : ""}</p></div>
+        )}
       </div>
 
       {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
@@ -129,17 +136,37 @@ function SubscriptionDetail() {
             </div>
           )}
 
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            {sub.status === "active" && (
+              <button
+                onClick={() => action("pause")}
+                disabled={loading}
+                className="border border-gray-300 text-gray-700 px-4 py-2 rounded text-sm disabled:opacity-50"
+              >
+                Pause
+              </button>
+            )}
+            {sub.status === "paused" && (
+              <button
+                onClick={() => action("resume")}
+                disabled={loading}
+                className="border border-gray-300 text-gray-700 px-4 py-2 rounded text-sm disabled:opacity-50"
+              >
+                Resume
+              </button>
+            )}
             <button
               onClick={() => action("cancel_eot")}
-              disabled={loading || sub.cancel_at_period_end}
+              disabled={loading || sub.cancel_at_period_end || sub.gateway !== "stripe"}
+              title={sub.gateway !== "stripe" ? "Use Mandates page to revoke Razorpay subscriptions" : undefined}
               className="border border-gray-300 text-gray-700 px-4 py-2 rounded text-sm disabled:opacity-50"
             >
               Cancel at period end
             </button>
             <button
               onClick={() => { if (confirm("Cancel immediately? This cannot be undone.")) action("cancel_now"); }}
-              disabled={loading}
+              disabled={loading || sub.gateway !== "stripe"}
+              title={sub.gateway !== "stripe" ? "Use Mandates page to revoke Razorpay subscriptions" : undefined}
               className="border border-red-300 text-red-600 px-4 py-2 rounded text-sm disabled:opacity-50"
             >
               Cancel immediately

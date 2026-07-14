@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
 export const revalidate = 0;
 
@@ -22,82 +21,73 @@ export default async function PlansPage({
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">Plans</h1>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Plans</h1>
+          {tenantId && <p className="page-subtitle">{plans.length} plan{plans.length !== 1 ? "s" : ""}</p>}
+        </div>
         {tenantId && (
-          <Link
-            href={`/plans/new?tenantId=${tenantId}`}
-            className="bg-gray-900 text-white px-4 py-2 rounded text-sm"
-          >
+          <Link href={`/plans/new?tenantId=${tenantId}`} className="btn btn-primary">
             + New plan
           </Link>
         )}
       </div>
 
       {!tenantId && (
-        <form className="mb-6">
-          <label className="text-sm text-gray-600 mr-2">Tenant:</label>
-          <select
-            name="tenantId"
-            defaultValue=""
-            className="border border-gray-300 rounded px-3 py-2 text-sm"
-            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-              // handled via form submit
-            }}
-          >
-            <option value="" disabled>Select a tenant</option>
-            {tenants.map((t) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
-          </select>
-          <button type="submit" className="ml-2 text-sm text-blue-600 hover:underline">Go</button>
-        </form>
+        <div className="card" style={{ marginBottom: "20px", padding: "20px" }}>
+          <p style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "10px" }}>Select workspace</p>
+          <form style={{ display: "flex", gap: "8px" }}>
+            <select name="tenantId" defaultValue="" className="form-input" style={{ maxWidth: "260px" }}>
+              <option value="" disabled>Choose a tenant…</option>
+              {tenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <button type="submit" className="btn btn-secondary">Go</button>
+          </form>
+        </div>
       )}
 
-      {tenantId && plans.length === 0 && (
-        <p className="text-gray-500 text-sm">No plans yet. Create one above.</p>
-      )}
-
-      {plans.length > 0 && (
-        <table className="w-full text-sm border-collapse">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-gray-500">
-              <th className="pb-2 font-medium">Name</th>
-              <th className="pb-2 font-medium">Model</th>
-              <th className="pb-2 font-medium">Price</th>
-              <th className="pb-2 font-medium">Interval</th>
-              <th className="pb-2 font-medium">Ver.</th>
-              <th className="pb-2 font-medium">Active</th>
-              <th className="pb-2 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {plans.map((p) => (
-              <tr key={p.id} className="border-b border-gray-100">
-                <td className="py-2 font-medium">{p.name}</td>
-                <td className="py-2 text-gray-500">{p.pricing_model}</td>
-                <td className="py-2">
-                  {p.currency} {(p.unit_amount_minor / 100).toFixed(2)}
-                </td>
-                <td className="py-2 text-gray-500">{p.billing_interval}</td>
-                <td className="py-2 text-gray-400">v{p.version}</td>
-                <td className="py-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${p.is_active ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                    {p.is_active ? "active" : "inactive"}
-                  </span>
-                </td>
-                <td className="py-2">
-                  {p.is_active && (
-                    <Link href={`/plans/new?tenantId=${tenantId}&editId=${p.id}`} className="text-blue-600 hover:underline text-xs">
-                      Edit (new version)
-                    </Link>
-                  )}
-                </td>
+      <div className="card">
+        <div style={{ overflowX: "auto" }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Model</th>
+                <th>Price</th>
+                <th>Interval</th>
+                <th>Version</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {plans.length === 0 ? (
+                <tr><td colSpan={7}><div className="empty-state">{tenantId ? "No plans yet — create one above." : "Select a tenant to view plans."}</div></td></tr>
+              ) : plans.map((p) => (
+                <tr key={p.id}>
+                  <td style={{ fontWeight: 600 }}>{p.name}</td>
+                  <td className="text-secondary">{p.pricing_model}</td>
+                  <td style={{ fontWeight: 500 }}>{p.currency} {(p.unit_amount_minor / 100).toFixed(2)}</td>
+                  <td className="text-secondary">{p.billing_interval}</td>
+                  <td><span className="badge badge-neutral">v{p.version}</span></td>
+                  <td>
+                    <span className={`badge ${p.is_active ? "badge-success" : "badge-neutral"}`}>
+                      {p.is_active ? "Active" : "Inactive"}
+                    </span>
+                  </td>
+                  <td>
+                    {p.is_active && (
+                      <Link href={`/plans/new?tenantId=${tenantId}&editId=${p.id}`} className="table-link">
+                        Edit →
+                      </Link>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

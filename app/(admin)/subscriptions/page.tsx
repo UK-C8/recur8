@@ -32,7 +32,7 @@ export default async function SubscriptionsPage({
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">Subscriptions</h1>
+        <h1 className="text-xl font-bold text-gray-900">Subscriptions</h1>
         {tenantId && (
           <Link href={`/subscriptions/new?tenantId=${tenantId}`} className="bg-gray-900 text-white px-4 py-2 rounded text-sm">
             + New subscription

@@ -19,57 +19,71 @@ export default async function InvoicesPage({
 
   const tenants = await prisma.tenant.findMany({ select: { id: true, name: true } });
 
+  const statusBadge = (status: string) => {
+    if (status === "paid") return "badge-success";
+    if (status === "open") return "badge-warning";
+    if (status === "void") return "badge-neutral";
+    return "badge-danger";
+  };
+
   return (
     <div>
-      <h1 className="text-xl font-bold mb-6">Invoices</h1>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Invoices</h1>
+          {tenantId && <p className="page-subtitle">{invoices.length} invoice{invoices.length !== 1 ? "s" : ""}</p>}
+        </div>
+      </div>
 
       {!tenantId && (
-        <form className="mb-6">
-          <label className="text-sm text-gray-600 mr-2">Tenant:</label>
-          <select name="tenantId" defaultValue="" className="border border-gray-300 rounded px-3 py-2 text-sm">
-            <option value="" disabled>Select a tenant</option>
-            {tenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <button type="submit" className="ml-2 text-sm text-blue-600 hover:underline">Go</button>
-        </form>
+        <div className="card" style={{ marginBottom: "20px", padding: "20px" }}>
+          <p style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "10px" }}>Select workspace</p>
+          <form style={{ display: "flex", gap: "8px" }}>
+            <select name="tenantId" defaultValue="" className="form-input" style={{ maxWidth: "260px" }}>
+              <option value="" disabled>Choose a tenant…</option>
+              {tenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <button type="submit" className="btn btn-secondary">Go</button>
+          </form>
+        </div>
       )}
 
-      {invoices.length > 0 && (
-        <table className="w-full text-sm border-collapse">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-gray-500">
-              <th className="pb-2 font-medium">#</th>
-              <th className="pb-2 font-medium">Customer</th>
-              <th className="pb-2 font-medium">Plan</th>
-              <th className="pb-2 font-medium">Amount</th>
-              <th className="pb-2 font-medium">Status</th>
-              <th className="pb-2 font-medium">Date</th>
-              <th className="pb-2 font-medium">PDF</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((inv) => (
-              <tr key={inv.id} className="border-b border-gray-100">
-                <td className="py-2 font-mono">{String(inv.sequential_number).padStart(4, "0")}</td>
-                <td className="py-2">{inv.subscription.customer.email}</td>
-                <td className="py-2 text-gray-500">{inv.subscription.plan.name}</td>
-                <td className="py-2">{inv.currency.toUpperCase()} {(inv.amount_minor / 100).toFixed(2)}</td>
-                <td className="py-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${inv.status === "paid" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                    {inv.status}
-                  </span>
-                </td>
-                <td className="py-2 text-gray-500">{inv.created_at.toISOString().slice(0, 10)}</td>
-                <td className="py-2">
-                  <a href={`/api/invoices/${inv.id}/pdf`} target="_blank" className="text-blue-600 hover:underline text-xs">
-                    PDF
-                  </a>
-                </td>
+      <div className="card">
+        <div style={{ overflowX: "auto" }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Customer</th>
+                <th>Plan</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th>PDF</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {invoices.length === 0 ? (
+                <tr><td colSpan={7}><div className="empty-state">{tenantId ? "No invoices yet." : "Select a tenant to view invoices."}</div></td></tr>
+              ) : invoices.map((inv) => (
+                <tr key={inv.id}>
+                  <td><span className="text-mono">{String(inv.sequential_number).padStart(4, "0")}</span></td>
+                  <td style={{ fontWeight: 500 }}>{inv.subscription.customer.email}</td>
+                  <td className="text-secondary">{inv.subscription.plan.name}</td>
+                  <td style={{ fontWeight: 500 }}>{inv.currency.toUpperCase()} {(inv.amount_minor / 100).toFixed(2)}</td>
+                  <td><span className={`badge ${statusBadge(inv.status)}`}>{inv.status}</span></td>
+                  <td className="text-secondary">{inv.created_at.toISOString().slice(0, 10)}</td>
+                  <td>
+                    <a href={`/api/invoices/${inv.id}/pdf`} target="_blank" className="table-link">
+                      Download
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

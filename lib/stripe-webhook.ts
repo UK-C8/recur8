@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { prisma } from "./prisma";
 import { StripeGateway } from "./payments/stripe";
 import { sendInvoiceEmail } from "./email";
+import { triggerDunning } from "./billing";
 
 // Returns true if processed, false if already seen (idempotent duplicate).
 export async function handleStripeWebhook(event: Stripe.Event): Promise<boolean> {
@@ -43,6 +44,8 @@ async function dispatch(tx: Tx, event: Stripe.Event, tenantId: string) {
       return onSubscriptionDeleted(tx, event.data.object as Stripe.Subscription, tenantId);
     case "invoice.paid":
       return onInvoicePaid(tx, event.data.object as Stripe.Invoice, tenantId);
+    case "invoice.payment_failed":
+      return onInvoicePaymentFailed(tx, event.data.object as Stripe.Invoice, tenantId, event.created);
     default:
       break;
   }
@@ -123,6 +126,20 @@ async function onInvoicePaid(tx: Tx, stripeInvoice: Stripe.Invoice, tenantId: st
       stripe_invoice_id: stripeInvoice.id,
     },
   });
+}
+
+async function onInvoicePaymentFailed(tx: Tx, stripeInvoice: Stripe.Invoice, tenantId: string, eventTimestamp: number) {
+  const stripeSubId = StripeGateway.getInvoiceSubscriptionId(stripeInvoice);
+  if (!stripeSubId) return;
+
+  const sub = await tx.subscription.findFirst({
+    where: { stripe_subscription_id: stripeSubId, tenant_id: tenantId },
+    select: { id: true },
+  });
+  if (!sub) return;
+
+  await tx.subscription.update({ where: { id: sub.id }, data: { status: "past_due" } });
+  await triggerDunning(tx, sub.id, tenantId, eventTimestamp);
 }
 
 // invoice.paid fires outside the transaction once the row is committed

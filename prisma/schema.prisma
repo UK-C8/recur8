@@ -45,14 +45,39 @@ model Tenant {
   provider_credentials Json     @default("{}")
   created_at           DateTime @default(now())
 
-  plans         Plan[]
-  customers     Customer[]
-  subscriptions Subscription[]
-  invoices      Invoice[]
-  outbox_events OutboxEvent[]
-  audit_log     AuditLog[]
+  plans                  Plan[]
+  customers              Customer[]
+  subscriptions          Subscription[]
+  invoices               Invoice[]
+  outbox_events          OutboxEvent[]
+  audit_log              AuditLog[]
+  config                 TenantConfig?
+  mandates               Mandate[]
+  revenue_snapshots      RevenueSnapshot[]
+  revrec_schedules       RevrecSchedule[]
+  advisory_insights      AdvisoryInsight[]
+  reconciliation_runs    ReconciliationRun[]
+  fleet_product          FleetProduct?
 
   @@map("tenants")
+}
+
+model TenantConfig {
+  id                           String   @id
+  afa_exempt_ceiling_default   Int      @default(1500000)
+  afa_exempt_ceiling_specified Int      @default(10000000)
+  dunning_schedule             Json     @default("[1,3,5,7]")
+  max_dunning_attempts         Int      @default(4)
+  grace_period_days            Int      @default(7)
+  notification_email           String?
+  supplier_gstin               String?
+  supplier_state_code          String?  @db.Char(2)
+  lut_active                   Boolean  @default(false)
+  updated_at                   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [id], references: [id])
+
+  @@map("tenant_configs")
 }
 
 model Plan {
@@ -67,6 +92,8 @@ model Plan {
   unit_amount_minor Int
   stripe_product_id String?
   stripe_price_id   String?
+  razorpay_plan_id  String?
+  pricing_tiers     Json?
   created_at        DateTime     @default(now())
 
   tenant        Tenant         @relation(fields: [tenant_id], references: [id])
@@ -76,62 +103,96 @@ model Plan {
 }
 
 model Customer {
-  id                 String   @id @default(cuid())
-  tenant_id          String
-  email              String
-  name               String?
-  external_ids       Json     @default("{}")
-  country            String   @db.Char(2)
-  stripe_customer_id String?  @unique
-  created_at         DateTime @default(now())
+  id                   String   @id @default(cuid())
+  tenant_id            String
+  email                String
+  name                 String?
+  external_ids         Json     @default("{}")
+  country              String   @db.Char(2)
+  stripe_customer_id   String?  @unique
+  razorpay_customer_id String?  @unique
+  gstin                String?
+  state_code           String?  @db.Char(2)
+  created_at           DateTime @default(now())
 
   tenant        Tenant         @relation(fields: [tenant_id], references: [id])
   subscriptions Subscription[]
+  mandates      Mandate[]
 
   @@map("customers")
 }
 
 model Subscription {
-  id                      String             @id @default(cuid())
-  tenant_id               String
-  customer_id             String
-  plan_id                 String
-  plan_version            Int
-  status                  SubscriptionStatus @default(pending_checkout)
-  stripe_subscription_id  String?            @unique
-  current_period_start    DateTime           @default(now())
-  current_period_end      DateTime           @default(now())
-  cancelled_at            DateTime?
-  cancel_at_period_end    Boolean            @default(false)
-  created_at              DateTime           @default(now())
+  id                       String             @id @default(cuid())
+  tenant_id                String
+  customer_id              String
+  plan_id                  String
+  plan_version             Int
+  status                   SubscriptionStatus @default(pending_checkout)
+  gateway                  String             @default("stripe")
+  stripe_subscription_id   String?            @unique
+  razorpay_subscription_id String?            @unique
+  current_period_start     DateTime           @default(now())
+  current_period_end       DateTime           @default(now())
+  cancelled_at             DateTime?
+  cancel_at_period_end     Boolean            @default(false)
+  paused_at                DateTime?
+  created_at               DateTime           @default(now())
 
-  tenant   Tenant   @relation(fields: [tenant_id], references: [id])
-  customer Customer @relation(fields: [customer_id], references: [id])
-  plan     Plan     @relation(fields: [plan_id], references: [id])
-  invoices Invoice[]
+  tenant            Tenant            @relation(fields: [tenant_id], references: [id])
+  customer          Customer          @relation(fields: [customer_id], references: [id])
+  plan              Plan              @relation(fields: [plan_id], references: [id])
+  invoices          Invoice[]
+  mandate           Mandate?
+  advisory_insights AdvisoryInsight[]
 
   @@index([tenant_id, stripe_subscription_id])
   @@map("subscriptions")
 }
 
 model Invoice {
-  id                String        @id @default(cuid())
-  tenant_id         String
-  subscription_id   String
-  amount_minor      Int
-  currency          String        @db.Char(3)
-  status            InvoiceStatus @default(draft)
-  gst_metadata      Json          @default("{}")
-  sequential_number Int
-  stripe_invoice_id String?
-  pdf_url           String?
-  created_at        DateTime      @default(now())
+  id                  String        @id @default(cuid())
+  tenant_id           String
+  subscription_id     String
+  amount_minor        Int
+  currency            String        @db.Char(3)
+  status              InvoiceStatus @default(draft)
+  gst_metadata        Json          @default("{}")
+  gst_breakdown       Json?
+  is_credit_note      Boolean       @default(false)
+  original_invoice_id String?
+  sequential_number   Int
+  stripe_invoice_id   String?
+  pdf_url             String?
+  created_at          DateTime      @default(now())
 
-  tenant       Tenant       @relation(fields: [tenant_id], references: [id])
-  subscription Subscription @relation(fields: [subscription_id], references: [id])
+  tenant          Tenant           @relation(fields: [tenant_id], references: [id])
+  subscription    Subscription     @relation(fields: [subscription_id], references: [id])
+  revrec_schedule RevrecSchedule?
 
   @@unique([tenant_id, sequential_number])
   @@map("invoices")
+}
+
+model Mandate {
+  id                  String    @id @default(cuid())
+  tenant_id           String
+  customer_id         String
+  subscription_id     String    @unique
+  external_mandate_id String?   @unique
+  status              String    @default("pending")
+  max_amount_minor    Int?
+  currency            String    @db.Char(3)
+  auth_type           String?
+  next_charge_at      DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  tenant       Tenant       @relation(fields: [tenant_id], references: [id])
+  customer     Customer     @relation(fields: [customer_id], references: [id])
+  subscription Subscription @relation(fields: [subscription_id], references: [id])
+
+  @@map("mandates")
 }
 
 model Job {
@@ -176,4 +237,109 @@ model AuditLog {
   tenant Tenant @relation(fields: [tenant_id], references: [id])
 
   @@map("audit_log")
+}
+
+model RevenueSnapshot {
+  id                      String   @id @default(cuid())
+  tenant_id               String
+  snapshot_at             DateTime @default(now())
+  currency                String   @db.Char(3)
+  mrr_minor               BigInt   @default(0)
+  arr_minor               BigInt   @default(0)
+  active_subs             Int      @default(0)
+  new_subs_period         Int      @default(0)
+  churned_subs_period     Int      @default(0)
+  gross_churn_rate        Decimal  @default(0) @db.Decimal(8, 4)
+  net_churn_rate          Decimal  @default(0) @db.Decimal(8, 4)
+  created_at              DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@index([tenant_id, snapshot_at])
+  @@map("revenue_snapshots")
+}
+
+model RevrecSchedule {
+  id                       String   @id @default(cuid())
+  tenant_id                String
+  invoice_id               String
+  subscription_id          String
+  period_start             DateTime
+  period_end               DateTime
+  total_amount_minor       Int
+  recognized_amount_minor  Int      @default(0)
+  deferred_amount_minor    Int      @default(0)
+  currency                 String   @db.Char(3)
+  created_at               DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenant_id], references: [id])
+  invoice  Invoice  @relation(fields: [invoice_id], references: [id])
+
+  @@unique([invoice_id])
+  @@index([tenant_id, period_start])
+  @@map("revrec_schedules")
+}
+
+model AdvisoryInsight {
+  id              String   @id @default(cuid())
+  tenant_id       String
+  subscription_id String
+  type            String
+  confidence      Decimal  @db.Decimal(4, 3)
+  reasoning       String
+  suggestion      String
+  raw_output      Json     @default("{}")
+  model           String
+  generated_at    DateTime @default(now())
+
+  tenant       Tenant       @relation(fields: [tenant_id], references: [id])
+  subscription Subscription @relation(fields: [subscription_id], references: [id])
+
+  @@index([tenant_id, subscription_id])
+  @@map("advisory_insights")
+}
+
+model ReconciliationRun {
+  id                   String   @id @default(cuid())
+  tenant_id            String
+  ran_at               DateTime @default(now())
+  status               String   @default("pending")
+  ledger_total_minor   BigInt   @default(0)
+  gateway_total_minor  BigInt   @default(0)
+  variance_pct         Decimal? @db.Decimal(8, 4)
+  mismatch_count       Int      @default(0)
+
+  tenant     Tenant                    @relation(fields: [tenant_id], references: [id])
+  mismatches ReconciliationMismatch[]
+
+  @@index([tenant_id, ran_at])
+  @@map("reconciliation_runs")
+}
+
+model ReconciliationMismatch {
+  id                    String  @id @default(cuid())
+  run_id                String
+  invoice_id            String?
+  external_invoice_id   String?
+  ledger_amount_minor   Int?
+  gateway_amount_minor  Int?
+  reason                String
+
+  run ReconciliationRun @relation(fields: [run_id], references: [id])
+
+  @@map("reconciliation_mismatches")
+}
+
+model FleetProduct {
+  id           String   @id @default(cuid())
+  tenant_id    String   @unique
+  product_name String
+  category     String
+  status       String   @default("test")
+  pricing_note String?
+  onboarded_at DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@map("fleet_products")
 }

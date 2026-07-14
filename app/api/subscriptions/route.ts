@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { withTenant } from "@/lib/rls";
 import { requireTenant, ApiError, apiHandler } from "@/lib/api";
 import { stripeGateway } from "@/lib/payments/stripe";
+import { razorpayGateway } from "@/lib/payments/razorpay";
+import { selectGateway } from "@/lib/billing";
 
 export const GET = apiHandler(async (req) => {
   const tenantId = requireTenant(req);
@@ -14,8 +16,6 @@ export const GET = apiHandler(async (req) => {
   return NextResponse.json(subs);
 });
 
-// Creates a pending subscription record + Stripe Checkout session.
-// The subscription becomes active when Stripe sends checkout.session.completed.
 export const POST = apiHandler(async (req) => {
   const tenantId = requireTenant(req);
   const { customer_id, plan_id } = await req.json();
@@ -27,10 +27,9 @@ export const POST = apiHandler(async (req) => {
   ]);
   if (!customer) throw new ApiError(404, "Customer not found");
   if (!plan) throw new ApiError(404, "Plan not found");
-  if (!customer.stripe_customer_id) throw new ApiError(400, "Customer has no Stripe ID");
-  if (!plan.stripe_price_id) throw new ApiError(400, "Plan has no Stripe price");
 
-  // Create pending subscription record so we have an ID for Stripe metadata
+  const gateway = selectGateway(customer, plan);
+
   const sub = await withTenant(tenantId, (tx) =>
     tx.subscription.create({
       data: {
@@ -39,19 +38,75 @@ export const POST = apiHandler(async (req) => {
         plan_id,
         plan_version: plan.version,
         status: "pending_checkout",
+        gateway,
       },
     })
   );
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
+  if (gateway === "razorpay") {
+    // Ensure Razorpay customer exists
+    let rzpCustomerId = customer.razorpay_customer_id;
+    if (!rzpCustomerId) {
+      const rzpCustomer = await razorpayGateway.createCustomer({
+        tenantId,
+        email: customer.email,
+        name: customer.name ?? undefined,
+      });
+      rzpCustomerId = rzpCustomer.id;
+      await prisma.customer.update({ where: { id: customer_id }, data: { razorpay_customer_id: rzpCustomerId } });
+    }
+
+    const config = await prisma.tenantConfig.findFirst({ where: { id: tenantId } });
+
+    const result = await razorpayGateway.createSubscription({
+      tenantId,
+      subscriptionId: sub.id,
+      razorpayCustomerId: rzpCustomerId,
+      amountMinor: plan.unit_amount_minor,
+      currency: plan.currency,
+      interval: plan.billing_interval,
+      razorpayPlanId: plan.razorpay_plan_id ?? undefined,
+    });
+
+    // Cache Razorpay plan ID
+    if (!plan.razorpay_plan_id) {
+      await prisma.plan.update({ where: { id: plan_id }, data: { razorpay_plan_id: result.razorpayPlanId } });
+    }
+
+    await prisma.mandate.create({
+      data: {
+        tenant_id: tenantId,
+        customer_id,
+        subscription_id: sub.id,
+        external_mandate_id: result.razorpaySubscriptionId,
+        status: "pending",
+        max_amount_minor: config?.afa_exempt_ceiling_default ?? 1500000,
+        currency: plan.currency,
+        auth_type: "upi",
+      },
+    });
+
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { razorpay_subscription_id: result.razorpaySubscriptionId },
+    });
+
+    return NextResponse.json({ subscription: sub, checkout_url: result.checkoutUrl }, { status: 201 });
+  }
+
+  // Stripe path
+  if (!customer.stripe_customer_id) throw new ApiError(400, "Customer has no Stripe ID");
+  if (!plan.stripe_price_id) throw new ApiError(400, "Plan has no Stripe price");
+
   const session = await stripeGateway.createCheckoutSession({
     tenantId,
     subscriptionId: sub.id,
     stripeCustomerId: customer.stripe_customer_id,
     stripePriceId: plan.stripe_price_id,
-    successUrl: `${appUrl}/admin/subscriptions/${sub.id}?checkout=success`,
-    cancelUrl: `${appUrl}/admin/subscriptions?checkout=cancel`,
+    successUrl: `${appUrl}/subscriptions/${sub.id}?checkout=success`,
+    cancelUrl: `${appUrl}/subscriptions?checkout=cancel`,
   });
 
   return NextResponse.json({ subscription: sub, checkout_url: session.url }, { status: 201 });

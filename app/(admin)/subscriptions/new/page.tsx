@@ -39,11 +39,11 @@ function NewSubscriptionForm() {
 
   return (
     <div className="max-w-md">
-      <h1 className="text-xl font-bold mb-6">New subscription</h1>
+      <h1 className="text-xl font-bold mb-6 text-gray-900">New subscription</h1>
       <form onSubmit={submit} className="space-y-4">
         {error && <p className="text-red-600 text-sm">{error}</p>}
         <label className="block text-sm">
-          <span className="text-gray-700">Customer</span>
+          <span className="text-gray-900">Customer</span>
           <select
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
@@ -55,7 +55,7 @@ function NewSubscriptionForm() {
           </select>
         </label>
         <label className="block text-sm">
-          <span className="text-gray-700">Plan</span>
+          <span className="text-gray-900">Plan</span>
           <select
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}

@@ -37,11 +37,11 @@ function NewPlanForm() {
 
   return (
     <div className="max-w-md">
-      <h1 className="text-xl font-bold mb-6">{editId ? "Edit plan (new version)" : "New plan"}</h1>
+      <h1 className="text-xl font-bold mb-6 text-gray-900">{editId ? "Edit plan (new version)" : "New plan"}</h1>
       <form onSubmit={submit} className="space-y-4">
         {error && <p className="text-red-600 text-sm">{error}</p>}
         <label className="block text-sm">
-          <span className="text-gray-700">Name</span>
+          <span className="text-gray-900">Name</span>
           <input
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -50,7 +50,7 @@ function NewPlanForm() {
           />
         </label>
         <label className="block text-sm">
-          <span className="text-gray-700">Pricing model</span>
+          <span className="text-gray-900">Pricing model</span>
           <select
             value={form.pricing_model}
             onChange={(e) => setForm((f) => ({ ...f, pricing_model: e.target.value }))}
@@ -61,7 +61,7 @@ function NewPlanForm() {
           </select>
         </label>
         <label className="block text-sm">
-          <span className="text-gray-700">Currency</span>
+          <span className="text-gray-900">Currency</span>
           <select
             value={form.currency}
             onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
@@ -74,7 +74,7 @@ function NewPlanForm() {
           </select>
         </label>
         <label className="block text-sm">
-          <span className="text-gray-700">Billing interval</span>
+          <span className="text-gray-900">Billing interval</span>
           <select
             value={form.billing_interval}
             onChange={(e) => setForm((f) => ({ ...f, billing_interval: e.target.value }))}
@@ -86,7 +86,7 @@ function NewPlanForm() {
           </select>
         </label>
         <label className="block text-sm">
-          <span className="text-gray-700">Price (minor units — e.g. 2999 = $29.99)</span>
+          <span className="text-gray-900">Price (minor units — e.g. 2999 = $29.99)</span>
           <input
             type="number"
             min={1}

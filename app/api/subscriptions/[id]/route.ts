@@ -74,5 +74,32 @@ export const PATCH = apiHandler(async (req, { params }) => {
     return NextResponse.json({ ok: true });
   }
 
-  throw new ApiError(400, "action must be one of: upgrade, downgrade, cancel_now, cancel_eot");
+  if (action === "pause") {
+    if (sub.stripe_subscription_id) {
+      await stripeGateway.updateSubscription({
+        stripeSubscriptionId: sub.stripe_subscription_id,
+        // ponytail: Stripe pause sets uncollectible; swap to void or keep_as_draft if needed
+        pauseCollection: { behavior: "mark_uncollectible" },
+      });
+    }
+    await withTenant(tenantId, (tx) =>
+      tx.subscription.update({ where: { id }, data: { status: "paused", paused_at: new Date() } })
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "resume") {
+    if (sub.stripe_subscription_id) {
+      await stripeGateway.updateSubscription({
+        stripeSubscriptionId: sub.stripe_subscription_id,
+        pauseCollection: null,
+      });
+    }
+    await withTenant(tenantId, (tx) =>
+      tx.subscription.update({ where: { id }, data: { status: "active", paused_at: null } })
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  throw new ApiError(400, "action must be one of: upgrade, downgrade, cancel_now, cancel_eot, pause, resume");
 });
