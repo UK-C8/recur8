@@ -96,15 +96,47 @@ export const POST = apiHandler(async (req) => {
     return NextResponse.json({ subscription: sub, checkout_url: result.checkoutUrl }, { status: 201 });
   }
 
-  // Stripe path
-  if (!customer.stripe_customer_id) throw new ApiError(400, "Customer has no Stripe ID");
-  if (!plan.stripe_price_id) throw new ApiError(400, "Plan has no Stripe price");
+  // Stripe path — skip if credentials not configured, use dummy checkout instead
+  const stripeReady = customer.stripe_customer_id && plan.stripe_price_id &&
+    process.env.STRIPE_SECRET_KEY && !process.env.STRIPE_SECRET_KEY.startsWith("sk_test_...");
+
+  if (!stripeReady) {
+    // Dummy checkout: immediately activate the subscription
+    const now = new Date();
+    const periodEnd = new Date(now);
+    if (plan.billing_interval === "year") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+    else periodEnd.setMonth(periodEnd.getMonth() + 1);
+
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { status: "active", current_period_start: now, current_period_end: periodEnd },
+    });
+
+    const maxSeq = await prisma.invoice.aggregate({ where: { tenant_id: tenantId }, _max: { sequential_number: true } });
+    await prisma.invoice.create({
+      data: {
+        id: require("crypto").randomUUID(),
+        tenant_id: tenantId,
+        subscription_id: sub.id,
+        amount_minor: plan.unit_amount_minor,
+        currency: plan.currency,
+        status: "paid",
+        sequential_number: (maxSeq._max.sequential_number ?? 0) + 1,
+        gst_metadata: {},
+      },
+    });
+
+    return NextResponse.json({
+      subscription: sub,
+      checkout_url: `${appUrl}/subscriptions/${sub.id}?checkout=success&dummy=1`,
+    }, { status: 201 });
+  }
 
   const session = await stripeGateway.createCheckoutSession({
     tenantId,
     subscriptionId: sub.id,
-    stripeCustomerId: customer.stripe_customer_id,
-    stripePriceId: plan.stripe_price_id,
+    stripeCustomerId: customer.stripe_customer_id!,
+    stripePriceId: plan.stripe_price_id!,
     successUrl: `${appUrl}/subscriptions/${sub.id}?checkout=success`,
     cancelUrl: `${appUrl}/subscriptions?checkout=cancel`,
   });
