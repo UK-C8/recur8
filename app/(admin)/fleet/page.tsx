@@ -35,7 +35,7 @@ export default async function FleetPage({
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginBottom: "24px" }}>
+      <div className="fleet-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginBottom: "24px" }}>
         <div className="card" style={{ padding: "24px" }}>
           <h2 style={{ fontSize: "14px", fontWeight: 700, margin: "0 0 16px", color: "var(--text-primary)" }}>Onboard product</h2>
           <form action="/api/fleet" method="POST" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>

@@ -46,7 +46,7 @@ export default async function AnalyticsPage({
       )}
 
       {latest && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", marginBottom: "24px" }}>
+        <div className="kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", marginBottom: "24px" }}>
           {[
             { label: "MRR", value: fmt(latest.mrr_minor) },
             { label: "ARR", value: fmt(latest.arr_minor) },
