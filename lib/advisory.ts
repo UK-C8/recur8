@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import { randomUUID } from "crypto";
 
-const MODEL = "meta-llama/llama-3.1-8b-instruct:free";
+const MODEL = "google/gemma-4-26b-a4b-it:free";
 
 async function callOpenRouter(prompt: string): Promise<string> {
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {

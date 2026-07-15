@@ -13,8 +13,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { tenantId, currency } = await req.json();
+  const ct = req.headers.get("content-type") ?? "";
+  let tenantId: string | null, currency = "INR";
+  if (ct.includes("application/json")) {
+    const body = await req.json();
+    tenantId = body.tenantId; currency = body.currency ?? "INR";
+  } else {
+    const fd = await req.formData();
+    tenantId = fd.get("tenantId") as string | null;
+  }
   if (!tenantId) return NextResponse.json({ error: "tenantId required" }, { status: 400 });
-  await computeAndSaveSnapshot(tenantId, currency ?? "INR");
-  return NextResponse.json({ ok: true });
+  await computeAndSaveSnapshot(tenantId, currency);
+  return NextResponse.redirect(new URL(`/analytics?tenantId=${tenantId}`, req.url));
 }
