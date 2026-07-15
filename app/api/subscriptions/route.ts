@@ -96,8 +96,9 @@ export const POST = apiHandler(async (req) => {
     return NextResponse.json({ subscription: sub, checkout_url: result.checkoutUrl }, { status: 201 });
   }
 
-  // Stripe path — skip if credentials not configured, use dummy checkout instead
-  const stripeReady = customer.stripe_customer_id && plan.stripe_price_id &&
+  // Stripe path — skip in demo mode or if credentials not configured
+  const stripeReady = !process.env.DEMO_MODE &&
+    customer.stripe_customer_id && plan.stripe_price_id &&
     process.env.STRIPE_SECRET_KEY && !process.env.STRIPE_SECRET_KEY.startsWith("sk_test_...");
 
   if (!stripeReady) {
