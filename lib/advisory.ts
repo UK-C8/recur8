@@ -1,9 +1,27 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "./prisma";
 import { randomUUID } from "crypto";
 
-const client = new Anthropic();
-const MODEL = "claude-haiku-4-5-20251001";
+const MODEL = "meta-llama/llama-3.1-8b-instruct:free";
+
+async function callOpenRouter(prompt: string): Promise<string> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "https://recur8.vercel.app",
+      "X-Title": "Recur8 Advisory",
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 256,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenRouter error ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  return data.choices[0].message.content as string;
+}
 
 export async function generateChurnInsight(subscriptionId: string) {
   const sub = await prisma.subscription.findUniqueOrThrow({
@@ -28,25 +46,18 @@ Subscription data:
 - Unpaid invoices (last 5): ${unpaidCount}
 - Latest invoice statuses: ${sub.invoices.map((i) => i.status).join(", ") || "none"}
 
-Respond in JSON only:
-{
-  "confidence": <0.0–1.0 churn probability>,
-  "reasoning": "<1–2 sentence explanation>",
-  "suggestion": "<concrete dunning or retention action>"
-}`;
+Respond in JSON only, no markdown, no extra text:
+{"confidence": <0.0-1.0 churn probability>, "reasoning": "<1-2 sentence explanation>", "suggestion": "<concrete dunning or retention action>"}`;
 
-  const msg = await client.messages.create({
-    model: MODEL,
-    max_tokens: 256,
-    messages: [{ role: "user", content: prompt }],
-  });
+  const raw = await callOpenRouter(prompt);
 
-  const raw = (msg.content[0] as { type: "text"; text: string }).text;
   let parsed: { confidence: number; reasoning: string; suggestion: string };
   try {
-    parsed = JSON.parse(raw);
+    // strip any markdown code fences the model might add
+    const clean = raw.replace(/```json?\n?/g, "").replace(/```/g, "").trim();
+    parsed = JSON.parse(clean);
   } catch {
-    parsed = { confidence: 0.5, reasoning: raw, suggestion: "Review manually." };
+    parsed = { confidence: 0.5, reasoning: raw.slice(0, 200), suggestion: "Review manually." };
   }
 
   return prisma.advisoryInsight.create({
