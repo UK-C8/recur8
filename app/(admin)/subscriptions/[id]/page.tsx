@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useParams, useSearchParams, useRouter } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 type Sub = {
@@ -64,152 +64,144 @@ function SubscriptionDetail() {
     setLoading(false);
   }
 
-  if (!sub) return <p className="text-gray-500 text-sm">Loading…</p>;
+  if (!sub) return <p className="text-secondary" style={{ fontSize: 13.5 }}>Loading…</p>;
 
   const otherPlans = plans.filter((p) => p.id !== sub.plan.id);
   const selectedPlan = plans.find((p) => p.id === newPlanId);
   const isUpgrade = selectedPlan && selectedPlan.unit_amount_minor > sub.plan.unit_amount_minor;
 
+  const statusBadge: Record<string, string> = {
+    active: "badge-success", past_due: "badge-danger", cancelled: "badge-neutral",
+    trialing: "badge-accent", pending_checkout: "badge-warning", paused: "badge-warning",
+  };
+
   return (
-    <div className="max-w-2xl">
-      <div className="mb-4">
-        <Link href={`/subscriptions?tenantId=${tenantId}`} className="text-blue-600 text-sm hover:underline">
-          ← Back
-        </Link>
+    <div style={{ maxWidth: 640 }}>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Subscription</h1>
+          <p className="page-subtitle text-mono">{sub.id}</p>
+        </div>
+        <Link href={`/subscriptions?tenantId=${tenantId}`} className="btn btn-secondary btn-sm">← Back</Link>
       </div>
-      <h1 className="text-xl font-bold mb-1 text-gray-900">Subscription</h1>
-      <p className="text-sm text-gray-500 mb-6 font-mono">{sub.id}</p>
 
       {sp.get("checkout") === "success" && (
-        <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded text-sm text-green-700">
-          Checkout complete — waiting for Stripe webhook to activate.
+        <div className="alert-success" style={{ marginBottom: 16 }}>
+          Checkout complete — subscription is now active.
         </div>
       )}
 
-      <div className="bg-white border border-gray-200 rounded p-4 mb-6 grid grid-cols-2 gap-4 text-sm">
-        <div><p className="text-gray-500">Customer</p><p className="font-medium">{sub.customer.email}</p></div>
-        <div><p className="text-gray-500">Status</p><p className="font-medium">{sub.status}</p></div>
-        <div><p className="text-gray-500">Plan</p><p className="font-medium">{sub.plan.name} v{sub.plan_version}</p></div>
-        <div><p className="text-gray-500">Price</p><p className="font-medium">{sub.plan.currency} {(sub.plan.unit_amount_minor / 100).toFixed(2)}/{sub.plan.billing_interval}</p></div>
-        <div><p className="text-gray-500">Period end</p><p className="font-medium">{new Date(sub.current_period_end).toISOString().slice(0, 10)}</p></div>
-        <div><p className="text-gray-500">Cancel at EOT</p><p className="font-medium">{sub.cancel_at_period_end ? "Yes" : "No"}</p></div>
-        <div><p className="text-gray-500">Gateway</p><p className="font-medium capitalize">{sub.gateway}</p></div>
-        {sub.mandate && (
-          <div><p className="text-gray-500">Mandate</p><p className="font-medium capitalize">{sub.mandate.status}{sub.mandate.next_charge_at ? ` · next ${new Date(sub.mandate.next_charge_at).toLocaleDateString()}` : ""}</p></div>
-        )}
+      {error && <div className="alert-error" style={{ marginBottom: 16 }}>{error}</div>}
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-header"><h2 className="card-title">Details</h2></div>
+        <div style={{ padding: "16px 20px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, fontSize: 13.5 }}>
+          <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Customer</p><p style={{ fontWeight: 600 }}>{sub.customer.email}</p></div>
+          <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Status</p><span className={`badge ${statusBadge[sub.status] ?? "badge-neutral"}`}>{sub.status}</span></div>
+          <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Plan</p><p style={{ fontWeight: 600 }}>{sub.plan.name} <span className="text-tertiary">v{sub.plan_version}</span></p></div>
+          <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Price</p><p>{sub.plan.currency.toUpperCase()} {(sub.plan.unit_amount_minor / 100).toFixed(2)}/{sub.plan.billing_interval}</p></div>
+          <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Period end</p><p className="text-mono">{new Date(sub.current_period_end).toISOString().slice(0, 10)}</p></div>
+          <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Cancel at EOT</p><p>{sub.cancel_at_period_end ? "Yes" : "No"}</p></div>
+          <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Gateway</p><p style={{ textTransform: "capitalize" }}>{sub.gateway}</p></div>
+          {sub.mandate && (
+            <div><p className="text-secondary" style={{ fontSize: 11, marginBottom: 2 }}>Mandate</p><p style={{ textTransform: "capitalize" }}>{sub.mandate.status}{sub.mandate.next_charge_at ? ` · next ${new Date(sub.mandate.next_charge_at).toLocaleDateString()}` : ""}</p></div>
+          )}
+        </div>
       </div>
 
-      {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
-
       {sub.status !== "cancelled" && (
-        <div className="bg-white border border-gray-200 rounded p-4 mb-6 space-y-4">
-          <h2 className="font-medium text-sm">Actions</h2>
-
-          {otherPlans.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex gap-2">
-                <select
-                  value={newPlanId}
-                  onChange={(e) => { setNewPlanId(e.target.value); setPreview(null); fetchPreview(e.target.value); }}
-                  className="border border-gray-300 rounded px-3 py-2 text-sm flex-1"
-                >
-                  <option value="">Select plan to switch to…</option>
-                  {otherPlans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} — {p.currency} {(p.unit_amount_minor / 100).toFixed(2)}/{p.billing_interval}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={() => action(isUpgrade ? "upgrade" : "downgrade", newPlanId)}
-                  disabled={!newPlanId || loading}
-                  className="bg-blue-600 text-white px-4 py-2 rounded text-sm disabled:opacity-50"
-                >
-                  {isUpgrade ? "Upgrade" : "Downgrade"}
-                </button>
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="card-header"><h2 className="card-title">Actions</h2></div>
+          <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+            {otherPlans.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <select
+                    value={newPlanId}
+                    onChange={(e) => { setNewPlanId(e.target.value); setPreview(null); fetchPreview(e.target.value); }}
+                    className="form-input"
+                    style={{ flex: 1 }}
+                  >
+                    <option value="">Select plan to switch to…</option>
+                    {otherPlans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {p.currency} {(p.unit_amount_minor / 100).toFixed(2)}/{p.billing_interval}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => action(isUpgrade ? "upgrade" : "downgrade", newPlanId)}
+                    disabled={!newPlanId || loading}
+                    className="btn btn-primary"
+                  >
+                    {isUpgrade ? "Upgrade" : "Downgrade"}
+                  </button>
+                </div>
+                {preview && (
+                  <p style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                    Proration preview: {preview.currency.toUpperCase()} {(preview.amount_due / 100).toFixed(2)} due now
+                  </p>
+                )}
               </div>
-              {preview && (
-                <p className="text-xs text-gray-600">
-                  Proration preview: {preview.currency.toUpperCase()} {(preview.amount_due / 100).toFixed(2)} due now
-                </p>
-              )}
-            </div>
-          )}
+            )}
 
-          <div className="flex gap-2 flex-wrap">
-            {sub.status === "active" && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {sub.status === "active" && (
+                <button onClick={() => action("pause")} disabled={loading} className="btn btn-secondary">Pause</button>
+              )}
+              {sub.status === "paused" && (
+                <button onClick={() => action("resume")} disabled={loading} className="btn btn-secondary">Resume</button>
+              )}
               <button
-                onClick={() => action("pause")}
-                disabled={loading}
-                className="border border-gray-300 text-gray-700 px-4 py-2 rounded text-sm disabled:opacity-50"
+                onClick={() => action("cancel_eot")}
+                disabled={loading || sub.cancel_at_period_end || sub.gateway !== "stripe"}
+                title={sub.gateway !== "stripe" ? "Use Mandates page to revoke Razorpay subscriptions" : undefined}
+                className="btn btn-secondary"
               >
-                Pause
+                Cancel at period end
               </button>
-            )}
-            {sub.status === "paused" && (
               <button
-                onClick={() => action("resume")}
-                disabled={loading}
-                className="border border-gray-300 text-gray-700 px-4 py-2 rounded text-sm disabled:opacity-50"
+                onClick={() => { if (confirm("Cancel immediately? This cannot be undone.")) action("cancel_now"); }}
+                disabled={loading || sub.gateway !== "stripe"}
+                title={sub.gateway !== "stripe" ? "Use Mandates page to revoke Razorpay subscriptions" : undefined}
+                className="btn btn-danger"
               >
-                Resume
+                Cancel immediately
               </button>
-            )}
-            <button
-              onClick={() => action("cancel_eot")}
-              disabled={loading || sub.cancel_at_period_end || sub.gateway !== "stripe"}
-              title={sub.gateway !== "stripe" ? "Use Mandates page to revoke Razorpay subscriptions" : undefined}
-              className="border border-gray-300 text-gray-700 px-4 py-2 rounded text-sm disabled:opacity-50"
-            >
-              Cancel at period end
-            </button>
-            <button
-              onClick={() => { if (confirm("Cancel immediately? This cannot be undone.")) action("cancel_now"); }}
-              disabled={loading || sub.gateway !== "stripe"}
-              title={sub.gateway !== "stripe" ? "Use Mandates page to revoke Razorpay subscriptions" : undefined}
-              className="border border-red-300 text-red-600 px-4 py-2 rounded text-sm disabled:opacity-50"
-            >
-              Cancel immediately
-            </button>
+            </div>
           </div>
         </div>
       )}
 
-      <h2 className="font-medium text-sm mb-3">Invoices</h2>
-      {sub.invoices.length === 0 ? (
-        <p className="text-sm text-gray-500">No invoices yet.</p>
-      ) : (
-        <table className="w-full text-sm border-collapse">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-gray-500">
-              <th className="pb-2 font-medium">#</th>
-              <th className="pb-2 font-medium">Amount</th>
-              <th className="pb-2 font-medium">Status</th>
-              <th className="pb-2 font-medium">Date</th>
-              <th className="pb-2 font-medium">PDF</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sub.invoices.map((inv) => (
-              <tr key={inv.id} className="border-b border-gray-100">
-                <td className="py-2">{String(inv.sequential_number).padStart(4, "0")}</td>
-                <td className="py-2">{inv.currency.toUpperCase()} {(inv.amount_minor / 100).toFixed(2)}</td>
-                <td className="py-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${inv.status === "paid" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                    {inv.status}
-                  </span>
-                </td>
-                <td className="py-2 text-gray-500">{new Date(inv.created_at).toISOString().slice(0, 10)}</td>
-                <td className="py-2">
-                  <a href={`/api/invoices/${inv.id}/pdf`} target="_blank" className="text-blue-600 hover:underline text-xs">
-                    Download
-                  </a>
-                </td>
+      <div className="card">
+        <div className="card-header"><h2 className="card-title">Invoices ({sub.invoices.length})</h2></div>
+        <div style={{ overflowX: "auto" }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th>PDF</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {sub.invoices.length === 0 ? (
+                <tr><td colSpan={5}><div className="empty-state">No invoices yet.</div></td></tr>
+              ) : sub.invoices.map((inv) => (
+                <tr key={inv.id}>
+                  <td className="text-mono">{String(inv.sequential_number).padStart(4, "0")}</td>
+                  <td>{inv.currency.toUpperCase()} {(inv.amount_minor / 100).toFixed(2)}</td>
+                  <td><span className={`badge ${inv.status === "paid" ? "badge-success" : "badge-neutral"}`}>{inv.status}</span></td>
+                  <td className="text-mono">{new Date(inv.created_at).toISOString().slice(0, 10)}</td>
+                  <td><a href={`/api/invoices/${inv.id}/pdf`} target="_blank" className="table-link">Download</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

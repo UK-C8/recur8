@@ -96,7 +96,7 @@ function NewPlanForm() {
             className="mt-1 block w-full border border-gray-300 rounded px-3 py-2 text-sm"
           />
         </label>
-        <button type="submit" disabled={loading} className="bg-gray-900 text-white px-4 py-2 rounded text-sm disabled:opacity-50">
+        <button type="submit" disabled={loading} className="btn btn-primary">
           {loading ? "Saving…" : editId ? "Create new version" : "Create plan"}
         </button>
       </form>

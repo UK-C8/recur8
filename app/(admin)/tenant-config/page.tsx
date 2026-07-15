@@ -170,7 +170,7 @@ function TenantConfigForm() {
         <button
           type="submit"
           disabled={loading}
-          className="bg-gray-900 text-white px-4 py-2 rounded text-sm disabled:opacity-50"
+          className="btn btn-primary"
         >
           {saved ? "Saved!" : loading ? "Saving…" : "Save configuration"}
         </button>
